@@ -166,7 +166,9 @@ Everything under `map.tiles` is sent to every visitor's browser, so only put key
 }
 ```
 
-Named regions for the region filter dropdown. The `defaultRegion` field sets which region is selected by default.
+Named regions for the region filter dropdown.
+
+The top-level `defaultRegion` field sets the region selection of a visitor who has not chosen one, e.g. `"defaultRegion": "SMF"`. It takes the same values as a `?region=` link: IATA codes, comma-separated, and in frequency mode MHz frequencies and preset codes too. A visitor's own choice, **All** included, is remembered in their browser and always wins; the default itself is not saved, so changing it reaches everyone who never chose. A code the server does not know falls back to all regions. Unset means all regions.
 
 ## Cache TTL
 

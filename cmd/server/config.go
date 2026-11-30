@@ -105,6 +105,11 @@ type Config struct {
 
 	Regions map[string]string `json:"regions"`
 
+	// DefaultRegion is the region selection of a visitor who has not chosen
+	// one: the same tokens as ?region= (documented upstream as "Default IATA
+	// region code for the UI" but never read before). See default_region.go.
+	DefaultRegion string `json:"defaultRegion,omitempty"`
+
 	// RegionQuickPicks are named groups of region (IATA) codes offered as
 	// one-tap choices in the region filter, e.g. a country's observers. See
 	// NormalizedRegionQuickPicks and config.example.json.

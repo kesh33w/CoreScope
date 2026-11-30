@@ -87,12 +87,13 @@ test('every local script and stylesheet in a top-level page carries ?v=__BUST__'
   assert.deepStrictEqual(missing, []);
 });
 
-test('the build replaces the cache buster and site URL in every top-level page and changes nothing else', () => {
+test('the build replaces the cache buster, site URL and default region in every top-level page and changes nothing else', () => {
   const r = run(Object.assign({}, OK, { CORESCOPE_URL: 'https://mesh.example.org/' }));
   assert.strictEqual(r.status, 0, r.stderr);
   for (const page of PAGES) {
     const src = fs.readFileSync(path.join(ROOT, 'public', page), 'utf8');
-    const want = src.split('__BUST__').join('abc1234').split('__CORESCOPE_URL__').join('https://mesh.example.org');
+    const want = src.split('__BUST__').join('abc1234').split('__CORESCOPE_URL__').join('https://mesh.example.org')
+      .split('__CORESCOPE_DEFAULT_REGION__').join(''); // no server config, so all regions
     assert.strictEqual(fs.readFileSync(path.join(r.out, page), 'utf8'), want, page);
   }
   assert.ok(fs.readFileSync(path.join(r.out, 'area-map.html'), 'utf8').includes('api-base.js?v=abc1234'));

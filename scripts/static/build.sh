@@ -102,13 +102,16 @@ cp -R public/. "$OUT/"
 # The same substitutions spaHandler makes in every top-level page: the commit
 # in place of a timestamp, so a rebuild of one commit is byte-identical, and
 # CORESCOPE_URL, or without it no og:url and the GitHub copy of the image.
+# The default region (config defaultRegion) lives in the server's config, so
+# a static build has none: its meta tag is left empty (all regions).
 OG_FALLBACK=https://raw.githubusercontent.com/Kpa-clawbot/corescope/master/public
 fill_page() {
   if [ -n "$CORESCOPE_URL" ]; then
-    sed -e "s/__BUST__/$COMMIT/g" -e "s|__CORESCOPE_URL__|$CORESCOPE_URL|g" "$1"
+    sed -e "s/__BUST__/$COMMIT/g" -e "s|__CORESCOPE_URL__|$CORESCOPE_URL|g" \
+      -e "s/__CORESCOPE_DEFAULT_REGION__//g" "$1"
   else
     sed -e "s/__BUST__/$COMMIT/g" -e '/property="og:url" content="__CORESCOPE_URL__/d' \
-      -e "s|__CORESCOPE_URL__|$OG_FALLBACK|g" "$1"
+      -e "s|__CORESCOPE_URL__|$OG_FALLBACK|g" -e "s/__CORESCOPE_DEFAULT_REGION__//g" "$1"
   fi
 }
 for page in "$OUT"/*.html; do
@@ -125,7 +128,7 @@ EOF
 cp deploy/static/_headers "$OUT/_headers"
 
 # -- checks ---------------------------------------------------------------------
-for ph in __BUST__ __CORESCOPE_URL__; do
+for ph in __BUST__ __CORESCOPE_URL__ __CORESCOPE_DEFAULT_REGION__; do
   if grep -rl "$ph" "$OUT" >/dev/null; then fail "a $ph placeholder is left in $(grep -rl "$ph" "$OUT" | head -1)"; fi
 done
 [ ! -e "$OUT/functions" ] && [ ! -e "$OUT/_worker.js" ] || fail "functions/ and _worker.js are not allowed: the frontend is static only"
