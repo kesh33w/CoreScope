@@ -70,6 +70,14 @@ One code for a fixed selection of frequencies and regions. NodeScope (the iOS ap
 - WAN's presets: `BAY910`, `CV910`, `NV910`, `SOCAL927`.
 - Code: `cmd/server/region_presets.go`; `public/region-filter.js` (`presetPicks`, `expandSelectedPresets`).
 
+### Default region
+
+- Config: top-level `"defaultRegion": "SMF"`. Upstream documents this key ("Default IATA region code for the UI") but never read it; the fork implements it.
+- A visitor with no saved choice starts with this selection. It takes the same tokens as `?region=` (IATA codes, and in frequency mode frequencies and preset codes). A visitor's own choice, **All** included, is saved and always wins; a `?region=` link still overrides. The default is never saved, so changing it reaches everyone who never chose. Unknown codes fall back to all regions.
+- The server writes it into each page's `<meta name="corescope-default-region">` when it loads the pages, so the selection is in place before any page fetches. A static build leaves it empty.
+- Default: unset, all regions. Scope uses `SMF`.
+- Code: `cmd/server/default_region.go`, `public/region-filter.js` (`defaultRegionCodes`, `saveToStorage`).
+
 ## Ingest
 
 ### Observer reception frequency policy

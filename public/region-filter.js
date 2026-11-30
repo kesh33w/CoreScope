@@ -3,6 +3,9 @@
 
 (function () {
   var LS_KEY = 'meshcore-region-filter';
+  // Set when the visitor chose "All", so the server's default region
+  // (config defaultRegion) does not replace that choice on the next visit.
+  var LS_ALL_KEY = 'meshcore-region-filter-all';
   var _regions = {};       // { code: label }
   var _selected = null;    // Set of selected region codes, null = all
   var _listeners = [];
@@ -12,6 +15,7 @@
   var _byFrequency = false; // server regionFilter.mode "frequency": a frequency dropdown beside the region one
   var _freqRegions = {};    // frequency mode: { "910.525": ["OAK", "SJC", ...] }
   var _presets = [];        // frequency mode: [{ code, label, regions: ["910.525", "SJC", ...] }]
+  var _fromDefault = false; // the selection is the server default, not the visitor's choice
 
   /** True for a selection code that is a frequency in MHz ("910.525"). In
    *  frequency mode the selection holds frequencies and IATA codes. */
@@ -106,20 +110,46 @@
     _selected = all.length ? new Set(all) : null;
   }
 
+  /** Codes of the server's default region (config defaultRegion), from the
+   *  page's corescope-default-region meta tag; null when there is none. A
+   *  static build leaves the placeholder in place, which counts as none. */
+  function defaultRegionCodes() {
+    try {
+      var meta = document.querySelector && document.querySelector('meta[name="corescope-default-region"]');
+      var raw = meta && meta.getAttribute('content');
+      if (!raw || raw.indexOf('__') === 0) return null;
+      var codes = raw.split(',').map(function (c) { return c.trim(); }).filter(Boolean);
+      return codes.length > 0 ? codes : null;
+    } catch (e) { return null; }
+  }
+
   function loadFromStorage() {
     try {
       var stored = JSON.parse(localStorage.getItem(LS_KEY));
       if (Array.isArray(stored) && stored.length > 0) return new Set(stored);
+      if (localStorage.getItem(LS_ALL_KEY) === '1') return null; // chose All
     } catch (e) { /* ignore */ }
+    var def = defaultRegionCodes();
+    if (def) { _fromDefault = true; return new Set(def); }
     return null; // null = all selected
   }
 
-  function saveToStorage() {
-    if (!_selected) {
-      localStorage.removeItem(LS_KEY);
-    } else {
-      localStorage.setItem(LS_KEY, JSON.stringify(Array.from(_selected)));
-    }
+  /** Save the selection. byVisitor marks a choice the visitor made (a click,
+   *  a quick pick, a ?region= link); other saves (cleanup, preset expansion)
+   *  leave a default selection unsaved, so a later change to the server's
+   *  default still reaches visitors who never chose. */
+  function saveToStorage(byVisitor) {
+    if (byVisitor) _fromDefault = false;
+    else if (_fromDefault) return;
+    try {
+      if (!_selected) {
+        localStorage.removeItem(LS_KEY);
+        if (byVisitor) localStorage.setItem(LS_ALL_KEY, '1');
+      } else {
+        localStorage.setItem(LS_KEY, JSON.stringify(Array.from(_selected)));
+        localStorage.removeItem(LS_ALL_KEY);
+      }
+    } catch (e) { /* storage unavailable: the selection lasts this visit */ }
   }
 
   _selected = loadFromStorage();
@@ -271,7 +301,7 @@
     if (!p) return;
     if (p.whole) _selected = activePick(picks) === p ? null : new Set(p.codes);
     else setKindSelection('region', activePick(picks) === p ? [] : p.codes.slice());
-    saveToStorage();
+    saveToStorage(true);
     if (_container) render(_container);
     _listeners.forEach(function (fn) { fn(getSelected()); });
   }
@@ -309,7 +339,7 @@
       }
       if (_selected && _selected.size === codes.length) _selected = null;
     }
-    saveToStorage();
+    saveToStorage(true);
     render(container);
     _listeners.forEach(function (fn) { fn(getSelected()); });
   }
@@ -374,7 +404,7 @@
       if (sel.length === ctl.codes.length) sel = [];
     }
     setKindSelection(ctl.kind, sel, ctl.allRegions);
-    saveToStorage();
+    saveToStorage(true);
     if (_container) render(_container);
     _listeners.forEach(function (fn) { fn(getSelected()); });
   }
@@ -539,7 +569,7 @@
     if (_loaded) codes = codes.filter(function (c) { return Object.prototype.hasOwnProperty.call(_regions, c); });
     var prev = _selected;
     _selected = codes.length > 0 ? new Set(codes) : null;
-    saveToStorage();
+    saveToStorage(true);
     // Presets are known once loaded; before that, fetchRegions expands them.
     if (_loaded) expandSelectedPresets();
     return !sameSelection(prev, _selected);
@@ -592,7 +622,7 @@
     var next = (codesArray && codesArray.length > 0) ? new Set(codesArray) : null;
     var changed = !sameSelection(_selected, next);
     _selected = next;
-    saveToStorage();
+    saveToStorage(true);
     if (_container) render(_container);
     if (changed) _listeners.forEach(function (fn) { fn(getSelected()); });
   }
