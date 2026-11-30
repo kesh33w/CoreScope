@@ -105,6 +105,20 @@ wait_health() {
   return 1
 }
 
+# wait_packets URL: /api/packets answers within HEALTH_TIMEOUT. /api/health
+# reports the new commit as soon as the server listens, but the first
+# /api/packets after a restart can take well over 10 s while a large
+# database loads, so one 10 s try rolled back a good build (scope, 3 GB).
+wait_packets() {
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  while ((SECONDS < deadline)); do
+    curl -fsS --max-time 30 "$1/api/packets?limit=1" >/dev/null 2>&1 && return 0
+    sleep 5
+  done
+  log "$1/api/packets never answered within ${HEALTH_TIMEOUT}s"
+  return 1
+}
+
 # --- per instance ------------------------------------------------------------
 deploy_instance() {
   local name="$1" dir health services image_repo stage chown_flag bind=""
@@ -195,8 +209,7 @@ EOF
   (cd "$dir" && "${DOCKER[@]}" compose up -d --no-deps "${services[@]}") || { rollback; die "$name: compose up failed"; }
   if ! wait_health "$health" "$COMMIT"; then rollback; die "$name: new build never became healthy"; fi
   local base_url="${health%/api/health}"
-  curl -fsS --max-time 10 "$base_url/api/packets?limit=1" >/dev/null ||
-    { rollback; die "$name: /api/packets fails on the new build"; }
+  wait_packets "$base_url" || { rollback; die "$name: /api/packets fails on the new build"; }
   log "$name: live on $VERSION ($COMMIT); rollback steps in $stage/ROLLBACK.txt"
 }
 
