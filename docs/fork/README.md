@@ -184,7 +184,7 @@ Two local Unix sockets for the SacMesh connection monitor; both off unless their
 
 ### Deploying
 
-`scripts/sacmesh-deploy.sh` deploys a release tag to scope and WAN with backups and automatic rollback. See [deploy.md](deploy.md).
+`scripts/sacmesh-deploy.sh` deploys a release tag to scope with backups and automatic rollback. See [deploy.md](deploy.md).
 
 ## Fixes to inherited behaviour
 

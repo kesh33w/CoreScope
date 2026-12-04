@@ -3,7 +3,8 @@
 # CoreScope instances (WAN and scope) on Borguntu.
 #
 #   git checkout v3.19.0+sacmesh.5
-#   scripts/sacmesh-deploy.sh [--dry-run] wan|scope|both
+#   scripts/sacmesh-deploy.sh [--dry-run] scope
+#   (WAN was retired on 2026-12-04; its code path is kept for reference.)
 #
 # For each instance it builds a derived image FROM the image the instance
 # runs now (only the ingestor, server and public/ replaced), backs up
@@ -25,10 +26,9 @@ DRY_RUN=0
 if [[ "${1:-}" == "--dry-run" ]]; then DRY_RUN=1; shift; fi
 TARGET="${1:-}"
 case "$TARGET" in
-  wan) INSTANCES=(wan) ;;
   scope) INSTANCES=(scope) ;;
-  both) INSTANCES=(wan scope) ;;
-  *) echo "usage: $0 [--dry-run] wan|scope|both" >&2; exit 2 ;;
+  wan|both) echo "WAN was retired on 2026-12-04 (folded into scope); deploy with: $0 scope" >&2; exit 2 ;;
+  *) echo "usage: $0 [--dry-run] scope" >&2; exit 2 ;;
 esac
 
 WAN_DIR="${WAN_DIR:-$HOME/code/corescope-mqtt}"
