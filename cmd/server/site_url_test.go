@@ -24,7 +24,7 @@ func newSiteURLHandler(t *testing.T, siteURL string) http.Handler {
 	if err := os.WriteFile(filepath.Join(dir, "area-map.html"), []byte(`<a href="__CORESCOPE_URL__/">x</a>`), 0644); err != nil {
 		t.Fatal(err)
 	}
-	return spaHandler(dir, http.FileServer(http.Dir(dir)), siteURL, pageVars{})
+	return spaHandler(dir, http.FileServer(http.Dir(dir)), siteURL, "")
 }
 
 func serveSiteURL(h http.Handler, path string, mod func(*http.Request)) string {
@@ -178,7 +178,7 @@ func TestOGURLOnlyWhenConfigured(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, env := range []string{"", "   ", "not a url"} {
-			h := spaHandler(dir, http.FileServer(http.Dir(dir)), env, pageVars{})
+			h := spaHandler(dir, http.FileServer(http.Dir(dir)), env, "")
 			for _, path := range []string{"/", "/index.html", "/some/spa/route"} {
 				body := serveSiteURL(h, path, nil)
 				if strings.Contains(body, `property="og:url"`) {
@@ -195,7 +195,7 @@ func TestOGURLOnlyWhenConfigured(t *testing.T) {
 				}
 			}
 		}
-		h := spaHandler(dir, http.FileServer(http.Dir(dir)), "https://analyzer.example.org", pageVars{})
+		h := spaHandler(dir, http.FileServer(http.Dir(dir)), "https://analyzer.example.org", "")
 		if body := serveSiteURL(h, "/", nil); !strings.Contains(body, `<meta property="og:url" content="https://analyzer.example.org/">`) {
 			t.Errorf("%s: og:url missing with CORESCOPE_URL set", eol)
 		}

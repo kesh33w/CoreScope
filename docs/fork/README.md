@@ -78,17 +78,6 @@ One code for a fixed selection of frequencies and regions. NodeScope (the iOS ap
 - Default: unset, all regions. Scope uses `SMF`.
 - Code: `cmd/server/default_region.go`, `public/region-filter.js` (`defaultRegionCodes`, `saveToStorage`).
 
-## Branding
-
-### Logo wordmark
-
-- Config: `"branding": { "wordmark": "SAC" }`.
-- Replaces the first word of the nav logo, so it reads e.g. **SAC**·icon·**SCOPE** while keeping the inline SVG logo, which follows the theme colours (a `logoUrl` image does not).
-- 1–4 letters or digits, upper-cased; the logo has room for no more than "CORE". Anything else is logged and ignored.
-- The server writes it into the pages when it loads them, like the default region, so a change needs a restart. A static build always shows CORE.
-- Default: `CORE`. Scope uses `SAC`.
-- Code: `cmd/server/brand_wordmark.go`, the `__CORESCOPE_WORDMARK__` placeholder in `public/index.html`.
-
 ## Ingest
 
 ### Observer reception frequency policy
@@ -215,6 +204,6 @@ Changes to upstream behaviour that are on whether or not any fork feature is con
 | Region filter | `cmd/server/region_frequency.go`, `region_presets.go`, `node_home_regions.go`, `region_nodes.go`, `scope_audit.go`; `public/region-filter.js` |
 | Ingest | `cmd/ingestor/observer_frequency.go`, `hop_aliases.go`, `observer_radio_feed.go`, `decoder.go`, `advert_route_evidence.go` |
 | Database writer | `cmd/ingestor/batch_commit.go`, `db.go`, `maintenance.go`, `observation_cleanup.go`; `internal/dbconfig`, `internal/dbschema`, `internal/prunequeue` |
-| Server | `cmd/server/brand_wordmark.go`, `default_region.go`, `observer_comparison.go`, `observation_cleanup.go`, `observer_frequency_config.go`, `observer_radio_feed.go`, `telemetry.go`, `operator_control.go`, `neighbor_api.go`, `store.go` |
+| Server | `cmd/server/observer_comparison.go`, `observation_cleanup.go`, `observer_frequency_config.go`, `observer_radio_feed.go`, `telemetry.go`, `operator_control.go`, `neighbor_api.go`, `store.go` |
 | Frontend | `public/region-filter.js`, `live.js`, `compare.js`, `observation-cleanup.js`, `customize-v2.js`, `observers.js`, `packets.js` |
 | Tooling | `scripts/sacmesh-deploy.sh`, `cmd/meshfeed-publisher/` |

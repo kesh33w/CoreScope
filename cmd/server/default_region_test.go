@@ -44,7 +44,7 @@ func TestSpaHandlerFillsDefaultRegion(t *testing.T) {
 		"SMF": `content="SMF"`,
 		"":    `content=""`,
 	} {
-		h := spaHandler(dir, http.FileServer(http.Dir(dir)), "", pageVars{DefaultRegion: region})
+		h := spaHandler(dir, http.FileServer(http.Dir(dir)), "", region)
 		for _, path := range []string{"/", "/index.html", "/some/spa/route"} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
