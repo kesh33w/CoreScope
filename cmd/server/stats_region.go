@@ -102,8 +102,15 @@ func (s *Server) buildRegionStats(key string) (*StatsResponse, error) {
 		return nil, err
 	}
 
+	txs, obs := s.store.regionPacketCounts(obsIDs)
+	// Last hour/24h come from SQL like the global response: the store's
+	// per-observer lists undercount recent observations (2026-12-04: SMF 159
+	// vs 3810 in SQL), and observer_idx+timestamp is indexed.
 	now := time.Now()
-	txs, obs, lastHour, last24h := s.store.regionPacketCounts(obsIDs, now.Add(-time.Hour), now.Add(-24*time.Hour))
+	lastHour, last24h, err := s.db.regionRecentObservations(obsIDs, now.Add(-time.Hour).Unix(), now.Add(-24*time.Hour).Unix())
+	if err != nil {
+		return nil, err
+	}
 
 	resp := &StatsResponse{
 		TotalPackets:       txs,
@@ -210,11 +217,11 @@ func (db *DB) countActiveObserversIn(ids map[string]bool) (int, error) {
 }
 
 // regionPacketCounts counts, over the in-memory store, the transmissions and
-// observations heard by the observers in obsIDs, and those observations newer
-// than hourAgo and dayAgo. Must NOT be called with s.mu held.
-func (s *PacketStore) regionPacketCounts(obsIDs map[string]bool, hourAgo, dayAgo time.Time) (txs, obs, lastHour, last24h int) {
+// observations heard by the observers in obsIDs. Must NOT be called with s.mu
+// held.
+func (s *PacketStore) regionPacketCounts(obsIDs map[string]bool) (txs, obs int) {
 	if len(obsIDs) == 0 {
-		return 0, 0, 0, 0
+		return 0, 0
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -224,13 +231,28 @@ func (s *PacketStore) regionPacketCounts(obsIDs map[string]bool, hourAgo, dayAgo
 		obs += len(list)
 		for _, o := range list {
 			seen[o.TransmissionID] = struct{}{}
-			if t, ok := o.ParsedTime(); ok && t.After(dayAgo) {
-				last24h++
-				if t.After(hourAgo) {
-					lastHour++
-				}
-			}
 		}
 	}
-	return len(seen), obs, lastHour, last24h
+	return len(seen), obs
+}
+
+// regionRecentObservations counts the observations by the observers in ids
+// (observer public-key IDs) newer than hourAgo and dayAgo (unix seconds).
+func (db *DB) regionRecentObservations(ids map[string]bool, hourAgo, dayAgo int64) (lastHour, last24h int, err error) {
+	if len(ids) == 0 {
+		return 0, 0, nil
+	}
+	list := make([]string, 0, len(ids))
+	for id := range ids {
+		list = append(list, id)
+	}
+	idsJSON, err := json.Marshal(list)
+	if err != nil {
+		return 0, 0, err
+	}
+	const q = `SELECT COUNT(*), COALESCE(SUM(timestamp > ?), 0) FROM observations
+		WHERE timestamp > ? AND observer_idx IN (
+			SELECT idx FROM observers WHERE id IN (SELECT value FROM json_each(?)))`
+	err = db.conn.QueryRow(q, hourAgo, dayAgo, string(idsJSON)).Scan(&last24h, &lastHour)
+	return lastHour, last24h, err
 }
