@@ -379,6 +379,32 @@ func (s *PacketStore) LoadChunked(chunkSize int) error {
 	// had no id cursor and loaded id=0 unconditionally — we restore
 	// that semantic by starting one below SQLite's minimum rowid (-1).
 	var cursorID int64 = -1
+	// Fork (sacmesh): when the memory cap cannot hold every row in the
+	// window, start the walk at the newest maxPackets rows instead of the
+	// oldest. The poller resumes from the DB's max id, so walking up from
+	// the oldest left the newest rows (the ones live pages show) out until
+	// days of new traffic had evicted the old ones. capEdge is the newest
+	// FirstSeen among the rows skipped: the store is complete after it.
+	capEdge := ""
+	if maxPackets > 0 && (totalInDB < 0 || int64(totalInDB) > maxPackets) {
+		skipSQL := "SELECT t2.id FROM transmissions t2"
+		if len(loadConditions) > 0 {
+			skipSQL += " WHERE " + strings.Join(loadConditions, " AND ")
+		}
+		skipSQL += fmt.Sprintf(" ORDER BY t2.id DESC LIMIT 1 OFFSET %d", maxPackets)
+		var skipID int64
+		if err := s.db.conn.QueryRow(skipSQL).Scan(&skipID); err == nil {
+			edgeConds := append(append([]string{}, loadConditions...), fmt.Sprintf("t2.id <= %d", skipID))
+			var edge sql.NullString
+			if err := s.db.conn.QueryRow("SELECT MAX(t2.first_seen) FROM transmissions t2 WHERE " +
+				strings.Join(edgeConds, " AND ")).Scan(&edge); err == nil && edge.Valid {
+				capEdge = edge.String
+			}
+			cursorID = skipID
+			log.Printf("[store] LoadChunked: memory cap holds ~%d transmissions; loading the newest (id > %d), store complete after %s",
+				maxPackets, skipID, capEdge)
+		}
+	}
 
 	// Relay-hop fallback inputs, fetched ONCE before the chunk-query loop.
 	// getCachedNodesAndPM issues its own DB query, so calling it while a
@@ -508,7 +534,13 @@ func (s *PacketStore) LoadChunked(chunkSize int) error {
 	} else if len(s.packets) > 0 {
 		s.oldestLoaded = s.packets[0].FirstSeen
 	}
-	if capped {
+	if capEdge != "" {
+		if et, ok := parseStoreTime(capEdge); ok {
+			s.loadCapEdge = et.UTC().Format(time.RFC3339)
+		} else {
+			s.loadCapEdge = time.Now().UTC().Format(time.RFC3339)
+		}
+	} else if capped {
 		s.loadCapEdge = time.Now().UTC().Format(time.RFC3339)
 	}
 	s.loaded = true

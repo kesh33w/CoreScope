@@ -336,26 +336,51 @@ func TestNodeAnalyticsCoverageTooShortForRates(t *testing.T) {
 	}
 }
 
-// A load cut short by the memory cap leaves a gap between the last loaded
-// row and what the poller picks up, so the store is only complete from the
-// end of the load; packets[0] or the retention edge would overstate it.
+// A load cut short by the memory cap keeps the newest rows by id (fork:
+// sacmesh), so the poller continues with no gap. The store is complete after
+// the newest FirstSeen among the rows left out.
 func TestLoadChunkedMemoryCapSetsCoverageEdge(t *testing.T) {
 	store := openReverseTimeStore(t, 1100)
 	defer store.db.conn.Close()
 	store.maxMemoryMB = 1 // floors to 1000 packets
 	store.retentionHours = 30 * 24
-	before := time.Now().UTC().Truncate(time.Second)
 	if err := store.LoadChunked(500); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.packets) >= 1100 {
 		t.Fatalf("cap did not apply: %d packets loaded", len(store.packets))
 	}
+	var maxID, minLoaded int
+	minLoaded = int(^uint(0) >> 1)
 	store.mu.RLock()
+	for _, p := range store.packets {
+		if p.ID < minLoaded {
+			minLoaded = p.ID
+		}
+	}
 	start, reason := store.coverageStart(time.Now().UTC())
 	store.mu.RUnlock()
-	if start.Before(before) || reason != "memory" {
-		t.Errorf("capped load: coverage start %v (%q), want at or after %v (\"memory\")", start, reason, before)
+	if err := store.db.conn.QueryRow("SELECT MAX(id) FROM transmissions").Scan(&maxID); err != nil {
+		t.Fatal(err)
+	}
+	var loadedMax int
+	store.mu.RLock()
+	for _, p := range store.packets {
+		if p.ID > loadedMax {
+			loadedMax = p.ID
+		}
+	}
+	store.mu.RUnlock()
+	if loadedMax != maxID {
+		t.Errorf("capped load must hold the newest row: max loaded id %d, DB max %d", loadedMax, maxID)
+	}
+	var edgeStr string
+	if err := store.db.conn.QueryRow("SELECT MAX(first_seen) FROM transmissions WHERE id < ?", minLoaded).Scan(&edgeStr); err != nil {
+		t.Fatal(err)
+	}
+	edge, _ := parseStoreTime(edgeStr)
+	if !start.Equal(edge.UTC()) || reason != "memory" {
+		t.Errorf("capped load: coverage start %v (%q), want the newest skipped first_seen %v (\"memory\")", start, reason, edge)
 	}
 }
 
