@@ -1227,6 +1227,15 @@ function debounce(fn, ms) {
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
 
+/* /stats path for the current region filter selection: "/stats" with no
+ * region, else "/stats?region=SJC,SFO". The nav bar and home page totals use
+ * it so they describe the region the visitor filtered to. */
+function regionStatsPath() {
+  const rf = typeof window !== 'undefined' ? window.RegionFilter : null;
+  const region = rf && typeof rf.getRegionParam === 'function' ? rf.getRegionParam() : '';
+  return region ? '/stats?region=' + encodeURIComponent(region) : '/stats';
+}
+
 /* Visible-only throttle for background refreshes (nav stats).
  * Returns trigger(); calling it runs fn() at most once per opts.minIntervalMs,
  * and never while the tab is hidden. opts.now and opts.isHidden are injectable
@@ -2070,7 +2079,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // --- Nav Stats ---
   async function updateNavStats() {
     try {
-      const stats = await api('/stats', { ttl: CLIENT_TTL.stats });
+      const stats = await api(regionStatsPath(), { ttl: CLIENT_TTL.stats });
       const el = document.getElementById('navStats');
       if (el) {
         el.innerHTML = `<span class="stat-val">${stats.totalPackets}</span> pkts · <span class="stat-val">${stats.totalNodes}</span> nodes · <span class="stat-val">${stats.totalObservers}</span> obs`;
@@ -2089,6 +2098,11 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) refreshNavStats();
   });
+  // A region change is the visitor's own action: refresh at once, past the
+  // throttle, so the totals match the region they just picked.
+  if (window.RegionFilter && typeof RegionFilter.onChange === 'function') {
+    RegionFilter.onChange(function () { updateNavStats(); });
+  }
 
   // --- Theme Customization ---
   // Fetch theme config and apply via customizer v2 pipeline

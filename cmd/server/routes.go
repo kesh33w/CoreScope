@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -67,6 +66,9 @@ type Server struct {
 	statsMu       sync.Mutex
 	statsCache    *StatsResponse
 	statsCachedAt time.Time
+	// Per-region /api/stats responses (stats_region.go), keyed by the
+	// normalised region codes and bounded by statsRegionCacheMax.
+	statsRegionCache map[string]statsRegionEntry
 	// #1910: collapses concurrent rebuilds. The cache check below releases
 	// statsMu before building the response, so every request arriving while the
 	// 10s window was expired used to rebuild it in full, each running its own DB
@@ -947,6 +949,13 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	const statsTTL = 10 * time.Second
 
+	// A region-scoped request takes its own cached path; with no region (or
+	// "All") the network-wide response below is unchanged.
+	if codes := normalizeRegionCodes(r.URL.Query().Get("region")); len(codes) > 0 && s.store != nil {
+		s.handleRegionStats(w, strings.Join(codes, ","), statsTTL)
+		return
+	}
+
 	s.statsMu.Lock()
 	if s.statsCache != nil && time.Since(s.statsCachedAt) < statsTTL {
 		cached := s.statsCache
@@ -986,14 +995,6 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		// estimate (the old "trackedMB"); processRSSMB / goHeapInuseMB / goSysMB
 		// give ops the breakdown needed to reason about real RSS. All values
 		// share a single 1s-cached snapshot to amortize ReadMemStats cost.
-		var storeDataMB float64
-		if s.store != nil {
-			s.store.mu.RLock()
-			storeDataMB = s.store.trackedMemoryMB()
-			s.store.mu.RUnlock()
-		}
-		mem := s.getMemorySnapshot(storeDataMB)
-
 		resp := &StatsResponse{
 			TotalPackets:       stats.TotalPackets,
 			TotalTransmissions: &stats.TotalTransmissions,
@@ -1003,27 +1004,14 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 			TotalObservers:     stats.TotalObservers,
 			PacketsLastHour:    stats.PacketsLastHour,
 			PacketsLast24h:     stats.PacketsLast24h,
-			Engine:             "go",
-			Version:            s.version,
-			Commit:             s.commit,
-			BuildTime:          s.buildTime,
 			Counts: RoleCounts{
 				Repeaters:  counts["repeaters"],
 				Rooms:      counts["rooms"],
 				Companions: counts["companions"],
 				Sensors:    counts["sensors"],
 			},
-			SignatureDrops:        s.db.GetSignatureDropCount(),
-			HashMigrationComplete: s.db.hashMigrationComplete(),
-
-			TrackedMB:     mem.StoreDataMB, // deprecated alias
-			StoreDataMB:   mem.StoreDataMB,
-			ProcessRSSMB:  mem.ProcessRSSMB,
-			GoHeapInuseMB: mem.GoHeapInuseMB,
-			GoSysMB:       mem.GoSysMB,
-
-			NeighborGraphCacheRebuildFailures: atomic.LoadUint64(&s.neighborGraphCacheRebuildFailures),
 		}
+		s.fillStatsProcessFields(resp)
 
 		s.statsMu.Lock()
 		s.statsCache = resp
@@ -2516,7 +2504,24 @@ func (s *Server) handleFleetClockSkew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	area := r.URL.Query().Get("area")
-	writeJSON(w, s.store.GetFleetClockSkew(area))
+	fleet := s.store.GetFleetClockSkew(area)
+	// ?region= keeps the nodes placed in that region, resolved as for
+	// /api/nodes. The fleet slice may be the shared recomputer snapshot, so
+	// the filter builds a new slice rather than editing it.
+	if keys, ok := s.regionNodeKeys(r.URL.Query().Get("region")); ok {
+		inRegion := make(map[string]bool, len(keys))
+		for _, k := range keys {
+			inRegion[k] = true
+		}
+		filtered := make([]*NodeClockSkew, 0, len(keys))
+		for _, n := range fleet {
+			if n != nil && inRegion[n.Pubkey] {
+				filtered = append(filtered, n)
+			}
+		}
+		fleet = filtered
+	}
+	writeJSON(w, fleet)
 }
 
 // --- Analytics Handlers ---
