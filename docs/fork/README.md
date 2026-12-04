@@ -193,6 +193,7 @@ Changes to upstream behaviour that are on whether or not any fork feature is con
 - **Ingest durability:** a packet's writes commit together. `synchronous` defaults to `FULL`.
 - **Bounded legacy advert backfill:** the `from_pubkey` backfill pages through 256 rows at a time and releases the writer between pages, instead of an upfront COUNT that could hold the writer for minutes. See [BOUNDED_BACKFILL.md](../../BOUNDED_BACKFILL.md).
 - **Historical packet queries** fall back to SQLite when the requested interval is no longer fully in memory.
+- **Memory-capped startup load keeps the newest rows:** when `packetStore.maxMemoryMB` cannot hold the whole retention window, the chunked load starts at the newest rows instead of the oldest. Upstream walked up from the oldest and stopped at the cap, and the poller resumes from the DB's max id, so the newest days were missing until live traffic evicted the old ones. The store reports itself complete after the newest skipped row.
 - **Cache eviction** releases secondary references and clears removed slice entries.
 - **Region-filtered neighbor graph** was always empty because of an observer-ID case mismatch (sent upstream as Kpa-clawbot/CoreScope#2478).
 - **v3.19 observers rebuild:** fork code joins observers on the new `idx` key, the batched writer accepts the rebuild's own `BEGIN`, and cleanup archives copy rows by column name.
