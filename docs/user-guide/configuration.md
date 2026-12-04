@@ -49,6 +49,7 @@ Use `mqttSources` for multiple brokers:
 | `branding.siteName` | Site title shown in the nav bar |
 | `branding.tagline` | Subtitle on the home page |
 | `branding.logoUrl` | URL to a custom logo image |
+| `branding.wordmark` | First word of the built-in nav logo, 1–4 letters or digits (default `CORE`; fork, applied at server start) |
 | `branding.faviconUrl` | URL to a custom favicon |
 
 ## Theme

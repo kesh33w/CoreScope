@@ -434,7 +434,7 @@ func main() {
 	absPublic, _ := filepath.Abs(publicDir)
 	if _, err := os.Stat(absPublic); err == nil {
 		fs := http.FileServer(http.Dir(absPublic))
-		router.PathPrefix("/").Handler(wsOrStatic(hub, spaHandler(absPublic, fs, os.Getenv(siteURLEnv), cfg.DefaultRegionSelection())))
+		router.PathPrefix("/").Handler(wsOrStatic(hub, spaHandler(absPublic, fs, os.Getenv(siteURLEnv), pageVars{DefaultRegion: cfg.DefaultRegionSelection(), Wordmark: cfg.BrandWordmark()})))
 		log.Printf("[static] serving %s", absPublic)
 	} else {
 		log.Printf("[static] directory %s not found — API-only mode", absPublic)
@@ -668,15 +668,23 @@ func main() {
 // siteURL is CORESCOPE_URL (see site_url.go): when valid, __CORESCOPE_URL__ is
 // replaced with it at the same time; otherwise og:url is dropped then and each
 // response fills in the rest with the origin the request reached.
-// defaultRegion (config defaultRegion) fills each page's
-// corescope-default-region meta tag, see default_region.go.
-func spaHandler(root string, fs http.Handler, siteURL, defaultRegion string) http.Handler {
+// vars fills the remaining page placeholders: the default region
+// (default_region.go) and the logo wordmark (brand_wordmark.go).
+// pageVars are config values written into the pages when they are loaded.
+type pageVars struct {
+	DefaultRegion string // config defaultRegion, normalised; "" = all regions
+	Wordmark      string // config branding.wordmark; "" = CORE
+}
+
+func spaHandler(root string, fs http.Handler, siteURL string, vars pageVars) http.Handler {
+	defaultRegion := vars.DefaultRegion
 	// Pre-process every top-level page, index.html and the tool pages
 	// (area-map.html, geofilter-builder.html): replace __BUST__ with a
 	// cache-bust timestamp, so each loads the scripts of this start.
 	bustValue := fmt.Sprintf("%d", time.Now().Unix())
 	pages := bustPages(root, bustValue)
 	withDefaultRegion(pages, defaultRegion)
+	withWordmark(pages, vars.Wordmark)
 	if defaultRegion != "" {
 		log.Printf("[static] default region for new visitors: %s", defaultRegion)
 	}

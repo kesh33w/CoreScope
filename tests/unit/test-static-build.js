@@ -93,7 +93,8 @@ test('the build replaces the cache buster, site URL and default region in every 
   for (const page of PAGES) {
     const src = fs.readFileSync(path.join(ROOT, 'public', page), 'utf8');
     const want = src.split('__BUST__').join('abc1234').split('__CORESCOPE_URL__').join('https://mesh.example.org')
-      .split('__CORESCOPE_DEFAULT_REGION__').join(''); // no server config, so all regions
+      .split('__CORESCOPE_DEFAULT_REGION__').join('') // no server config, so all regions
+      .split('__CORESCOPE_WORDMARK__').join('CORE'); // and the default wordmark
     assert.strictEqual(fs.readFileSync(path.join(r.out, page), 'utf8'), want, page);
   }
   assert.ok(fs.readFileSync(path.join(r.out, 'area-map.html'), 'utf8').includes('api-base.js?v=abc1234'));
