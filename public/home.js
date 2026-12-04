@@ -6,6 +6,7 @@
   let miniMap = null;
   let searchAbort = null; // AbortController for document-level listeners
   let _themeRefreshHandler = null;
+  let _regionChangeHandler = null;
 
   // #1648 M5: home steps + footerLinks may store either a 'ph:<name>' sprite
   // token (new defaults) or a legacy emoji/text string (operator config).
@@ -59,6 +60,10 @@
   function setLevel(level) { localStorage.setItem(PREF_KEY, level); }
 
   function init(container) {
+    // Home tiles follow the region filter, like the nav bar totals.
+    if (window.RegionFilter && typeof RegionFilter.onChange === 'function') {
+      _regionChangeHandler = RegionFilter.onChange(function () { loadStats(); });
+    }
     if (!localStorage.getItem(PREF_KEY)) {
       showChooser(container);
     } else {
@@ -273,6 +278,7 @@
     if (searchAbort) { searchAbort.abort(); searchAbort = null; }
     if (miniMap) { window.MC_safeRemoveMap(miniMap); miniMap = null; }
     if (_themeRefreshHandler) { window.removeEventListener('theme-refresh', _themeRefreshHandler); _themeRefreshHandler = null; }
+    if (_regionChangeHandler) { RegionFilter.offChange(_regionChangeHandler); _regionChangeHandler = null; }
   }
 
   // ==================== MY NODES DASHBOARD ====================
@@ -432,7 +438,7 @@
   // ==================== STATS ====================
   async function loadStats() {
     try {
-      const s = await api('/stats', { ttl: CLIENT_TTL.nodeSearch });
+      const s = await api(regionStatsPath(), { ttl: CLIENT_TTL.nodeSearch });
       const el = document.getElementById('homeStats');
       if (!el) return;
       el.innerHTML = `

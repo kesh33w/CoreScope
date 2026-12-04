@@ -88,4 +88,30 @@ test('app.js routes the nav stats refresh through the throttle', () => {
   assert.ok(!/setInterval\(\s*updateNavStats\s*,/.test(src), 'the timer should call the throttled trigger, not updateNavStats directly');
 });
 
+console.log('\n=== regionStatsPath (region-aware totals) ===');
+
+test('no region selected: plain /stats', () => {
+  ctx.window.RegionFilter = { getRegionParam: () => '' };
+  assert.strictEqual(ctx.regionStatsPath(), '/stats');
+  delete ctx.window.RegionFilter;
+  assert.strictEqual(ctx.regionStatsPath(), '/stats', 'works before region-filter.js loads');
+});
+
+test('a region selection is sent as ?region=, encoded', () => {
+  ctx.window.RegionFilter = { getRegionParam: () => 'SMF,909.875' };
+  assert.strictEqual(ctx.regionStatsPath(), '/stats?region=SMF%2C909.875');
+  delete ctx.window.RegionFilter;
+});
+
+test('nav bar and home tiles fetch the region-aware path and refetch on region change', () => {
+  const app = fs.readFileSync('public/app.js', 'utf8');
+  const home = fs.readFileSync('public/home.js', 'utf8');
+  assert.ok(/api\(regionStatsPath\(\)/.test(app), 'nav stats should call api(regionStatsPath())');
+  assert.ok(/api\(regionStatsPath\(\)/.test(home), 'home stats should call api(regionStatsPath())');
+  assert.ok(!/api\('\/stats'/.test(app + home), 'no caller should fetch /stats without the region');
+  assert.ok(/RegionFilter\.onChange\(function \(\) \{ updateNavStats\(\); \}\)/.test(app), 'nav refetches on region change');
+  assert.ok(/RegionFilter\.onChange\(function \(\) \{ loadStats\(\); \}\)/.test(home), 'home refetches on region change');
+  assert.ok(/RegionFilter\.offChange\(_regionChangeHandler\)/.test(home), 'home unsubscribes on destroy');
+});
+
 console.log('\n' + passed + ' passed');

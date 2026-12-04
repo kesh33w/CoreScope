@@ -94,6 +94,10 @@ type StatsResponse struct {
 	// background neighbor-graph cache recomputer. Non-zero = stale snapshot
 	// being served indefinitely. Surfaced for operator visibility. #1483 follow-up.
 	NeighborGraphCacheRebuildFailures uint64 `json:"neighborGraphCacheRebuildFailures"`
+
+	// Region is the normalised ?region= the counts are scoped to; empty for
+	// network-wide totals. See stats_region.go for which fields it scopes.
+	Region string `json:"region,omitempty"`
 }
 
 // ─── Scope Stats ───────────────────────────────────────────────────────────────

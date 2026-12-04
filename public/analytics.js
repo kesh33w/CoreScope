@@ -4893,7 +4893,7 @@ function destroy() { if (_subpathMap) { window.MC_safeRemoveMap(_subpathMap); _s
   async function renderClockHealthTab(el) {
     el.innerHTML = '<div class="text-center text-muted" style="padding:40px">Loading clock health data…</div>';
     try {
-      const aqs = AreaFilter.areaQueryString();
+      const aqs = RegionFilter.regionQueryString() + AreaFilter.areaQueryString();
       var data = await (await CSApi.fetch('/api/nodes/clock-skew' + (aqs ? '?' + aqs.slice(1) : ''))).json();
       if (!Array.isArray(data) || !data.length) {
         el.innerHTML = '<div class="text-center text-muted" style="padding:40px">No clock skew data available. Nodes need recent adverts for clock analysis.</div>';
